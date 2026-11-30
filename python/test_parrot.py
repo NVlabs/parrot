@@ -1038,6 +1038,39 @@ class TestDrand:
         assert draws._clone().add(1).sum() == pytest.approx((values + 1).sum())
         assert bounds.collect().get().tolist() == [[100, 100], [100, 100]]
 
+    @pytest.mark.parametrize(
+        "dtype", [np.int32, np.int64, np.uint32, np.uint64, np.float32, np.float64]
+    )
+    @pytest.mark.parametrize("shape", [(), (10,), (2, 5)])
+    def test_unconsumed_draws_compose_without_materializing(self, dtype, shape):
+        state = 3250746111
+        values = []
+        for _ in range(int(np.prod(shape))):
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            values.append(state * 2 / 4294967296.0)
+        expected = np.array(values, dtype=dtype).reshape(shape)
+
+        with (
+            patch.object(parrot.ParrotArray, "collect", side_effect=AssertionError("must stay lazy")),
+            patch.object(cp, "empty", side_effect=AssertionError("must stay lazy")),
+        ):
+            draws = parrot.scalar(2, dtype=dtype).cycle(shape).drand(3250746111)
+            shifted = draws.add(1)
+            squared = shifted.sq()
+            zipped = draws.map2(parrot.constant(1, draws.length, dtype=dtype).reshape(shape), parrot.add_op)
+            reversed_draws = draws.flatten().rev()
+
+        for result, wanted in ((draws, expected), (shifted, expected + 1),
+                               (squared, (expected + 1) ** 2), (zipped, expected + 1)):
+            assert result.shape == shape
+            actual = result.collect().get()
+            assert actual.dtype == dtype
+            np.testing.assert_allclose(actual, wanted, rtol=1e-6)
+        np.testing.assert_array_equal(reversed_draws.collect().get(), expected.reshape(-1)[::-1])
+        assert shifted.sum() == pytest.approx((expected + 1).sum(), rel=1e-6)
+        # Consuming derived chains must not alter the random producer.
+        np.testing.assert_array_equal(draws.collect().get(), expected)
+
     def test_masks_compact_before_assigning_indices(self):
         bounds = parrot.array([100, 100, 100, 100])
         mask = parrot.array([1, 0, 1, 0])

@@ -103,6 +103,12 @@ pip install "numpy>=1.21.0,<2.5" cupy "cuda-cccl[cu13]>=1.2.1"  # or [cu12] for 
 
 NumPy is temporarily limited to versions below 2.5 because `numba-cuda-mlir` 0.5.4 initializes a unitless `NaT`, which NumPy 2.5 deprecates. The bound can be lifted once the CUDA compiler dependency fixes that initialization.
 
+`cuda-cccl>=1.2.1` is required for composed iterators to expose their output
+types correctly. Update existing environments with
+`pip install -r python/requirements.txt` from the repository root; older versions
+can mistake `.drand()`'s numeric output for its internal index/value tuple when
+chaining maps.
+
 ## API Reference
 
 ### Array Creation
@@ -142,6 +148,9 @@ preserved, and generation stays lazy until a consuming operation runs.
 bounds = parrot.array([100, 100, 100, 100])
 print(bounds.drand().to_host())           # [25, 8, 57, 22]
 print(bounds.drand(seed=1234).to_host())  # [71, 20, 74, 34]
+
+# Random generation stays fused with subsequent maps and reductions.
+print(parrot.scalar(2).cycle([10]).drand(seed=1234).add(1).sum())  # 13
 ```
 
 The 32-bit LCG advances as `state = 1664525 * state + 1013904223` modulo `2**32`;
