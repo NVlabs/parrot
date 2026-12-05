@@ -29,14 +29,19 @@ jobs:
           echo "tag=$current_tag" >> "$GITHUB_OUTPUT"
           echo "version=${current_tag#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch latest CCCL release
+      - name: Fetch latest stable CCCL release
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          latest_tag=$(gh release view --repo NVIDIA/cccl --json tagName --jq .tagName)
+          # The CCCL repository also publishes independently versioned Python packages.
+          latest_tag=$(
+            gh api --paginate 'repos/NVIDIA/cccl/releases?per_page=100' \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' \
+              | sort -V | tail -n1
+          )
           if [ -z "$latest_tag" ]; then
-            echo "Failed to fetch latest CCCL release tag" >&2
+            echo "Failed to find a stable CCCL release tag" >&2
             exit 1
           fi
           echo "Latest CCCL tag: $latest_tag"
