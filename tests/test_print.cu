@@ -140,7 +140,7 @@ TEST_CASE("Print - SoftmaxRetainsShapeAndChainableResult") {
         auto denominator = numerator.sum(2_ic);
         return numerator / denominator.replicate(cols);
     };
-    auto matrix = parrot::range(6).as<float>().reshape({2, 3});
+    auto matrix = parrot::range(6).reshape({2, 3});
     std::stringstream output;
     auto result = softmax(matrix).print(output);
     CHECK_EQ(result.shape(), std::vector<int>{2, 3});
