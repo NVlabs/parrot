@@ -16,6 +16,7 @@
  */
 
 #include <stdexcept>
+#include <type_traits>
 #include "parrot.hpp"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "test_common.hpp"
@@ -202,6 +203,32 @@ TEST_CASE("ParrotTest - MatchDifferentLengthTest") {
     auto arr1 = parrot::array({1, 2, 3});
     auto arr2 = parrot::array({1, 2, 3, 4});
     CHECK_FALSE(arr1.match(arr2));
+}
+
+TEST_CASE("ParrotTest - MatchReturnsIntegerTruthValues") {
+    auto check = [](const auto &left, const auto &right, int expected) {
+        auto result = left.match(right);
+        static_assert(std::is_same_v<decltype(result), int>);
+        CHECK_EQ(result, expected);
+    };
+    auto values = parrot::array({1, 2, 3});
+    auto empty  = parrot::array<int>({});
+    check(values, values, 1);
+    check(values, parrot::array({1, 2, 4}), 0);
+    check(values, parrot::array({1, 2}), 0);
+    check(empty, empty, 1);
+    check(empty, values, 0);
+    auto selected = values.keep(parrot::array({1, 0, 1}));
+    auto expected = parrot::array({1, 3});
+    check(selected, expected, 1);
+    check(expected, selected, 1);
+    check(selected, selected, 1);
+    check(selected, values, 0);
+    check(values.keep(parrot::array({0, 0, 0})), empty, 1);
+    auto lazy = parrot::range(4).times(2);
+    check(lazy, lazy, 1);
+    check(lazy, parrot::range(4).times(3), 0);
+    CHECK_EQ(values.match(values) + values.match(empty), 1);
 }
 
 // Test take method with valid size
