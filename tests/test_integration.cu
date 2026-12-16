@@ -404,9 +404,9 @@ TEST_CASE("ParrotTest - CompositeStorage_ReductionDivision") {
 auto softmax(auto matrix) {
     using namespace parrot::literals;
 
-    auto z    = matrix - matrix.maxr(2_ic);
-    auto num  = z.exp();
-    auto den  = num.sum(2_ic);
+    auto z   = matrix - matrix.maxr(2_ic);
+    auto num = z.exp();
+    auto den = num.sum(2_ic);
     return num / den;
 }
 
