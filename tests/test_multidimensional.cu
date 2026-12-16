@@ -647,12 +647,10 @@ TEST_CASE("ParrotTest - ReduceColInvalidRankTest") {
 // ========================================================================
 // Shape Preservation Tests - Binary operations between different dimensions
 // ========================================================================
-// These tests would have FAILED before the shape preservation bug fix
-// They verify that binary operations preserve the shape of higher-dimensional
-// arrays
+// Leading-axis agreement preserves the shape of the higher-rank operand.
 
 TEST_CASE("ParrotTest - ShapePreservation1D2D") {
-    auto arr1d  = parrot::array({1, 2, 3, 4, 5, 6});
+    auto arr1d  = parrot::array({1, 2});
     auto arr2d  = parrot::array({10, 20, 30, 40, 50, 60}).reshape({2, 3});
     auto result = arr1d + arr2d;
 
@@ -665,13 +663,13 @@ TEST_CASE("ParrotTest - ShapePreservation1D2D") {
     CHECK_EQ(result.size(), 6);
 
     // Verify the computation is correct
-    auto expected = parrot::array({11, 22, 33, 44, 55, 66}).reshape({2, 3});
+    auto expected = parrot::array({11, 21, 31, 42, 52, 62}).reshape({2, 3});
     check_match_eq(result, expected);
 }
 
 TEST_CASE("ParrotTest - ShapePreservation2D1D") {
     auto arr2d  = parrot::array({1, 2, 3, 4}).reshape({2, 2});
-    auto arr1d  = parrot::array({10, 20, 30, 40});
+    auto arr1d  = parrot::array({10, 20});
     auto result = arr2d * arr1d;
 
     // Verify the result has 2D shape
@@ -683,12 +681,12 @@ TEST_CASE("ParrotTest - ShapePreservation2D1D") {
     CHECK_EQ(result.size(), 4);
 
     // Verify the computation is correct
-    auto expected = parrot::array({10, 40, 90, 160}).reshape({2, 2});
+    auto expected = parrot::array({10, 20, 60, 80}).reshape({2, 2});
     check_match_eq(result, expected);
 }
 
 TEST_CASE("ParrotTest - ShapePreservation1D3D") {
-    auto arr1d = parrot::array({1, 1, 1, 1, 1, 1, 1, 1});
+    auto arr1d = parrot::array({1, 1});
     auto arr3d = parrot::array({10, 20, 30, 40, 50, 60, 70, 80})
                    .reshape({2, 2, 2});
     auto result = arr1d.add(arr3d);
@@ -709,7 +707,7 @@ TEST_CASE("ParrotTest - ShapePreservation1D3D") {
 }
 
 TEST_CASE("ParrotTest - ShapePreservation2D3D") {
-    auto arr2d  = parrot::array({1, 2, 3, 4, 5, 6}).reshape({2, 3});
+    auto arr2d  = parrot::array({1, 2}).reshape({2, 1});
     auto arr3d  = parrot::array({10, 20, 30, 40, 50, 60}).reshape({2, 1, 3});
     auto result = arr2d.minus(arr3d);
 
@@ -723,33 +721,33 @@ TEST_CASE("ParrotTest - ShapePreservation2D3D") {
     CHECK_EQ(result.size(), 6);
 
     // Verify the computation is correct
-    auto expected = parrot::array({-9, -18, -27, -36, -45, -54})
+    auto expected = parrot::array({-9, -19, -29, -38, -48, -58})
                       .reshape({2, 1, 3});
     check_match_eq(result, expected);
 }
 
 TEST_CASE("ParrotTest - ShapePreservationChainedOps") {
-    auto arr1d = parrot::array({2, 2, 2, 2, 2, 2});                  // [6]
-    auto arr2d = parrot::array({1, 1, 1, 1, 1, 1}).reshape({2, 3});  // [2, 3]
+    auto arr1d = parrot::array({2, 2});                  // [2]
+    auto arr2d = parrot::array({1, 1}).reshape({2, 1});  // [2, 1]
     auto arr3d = parrot::array({3, 3, 3, 3, 3, 3})
-                   .reshape({1, 2, 3});  // [1, 2, 3]
+                   .reshape({2, 1, 3});  // [2, 1, 3]
     auto result = (arr1d + arr2d) * arr3d;
 
     CHECK_EQ(result.rank(), 3);
     auto shape = result.shape();
     REQUIRE_EQ(shape.size(), 3);
-    CHECK_EQ(shape[0], 1);
-    CHECK_EQ(shape[1], 2);
+    CHECK_EQ(shape[0], 2);
+    CHECK_EQ(shape[1], 1);
     CHECK_EQ(shape[2], 3);
     CHECK_EQ(result.size(), 6);
 
     // Verify the computation: (2+1)*3 = 9 for all elements
-    auto expected = parrot::array({9, 9, 9, 9, 9, 9}).reshape({1, 2, 3});
+    auto expected = parrot::array({9, 9, 9, 9, 9, 9}).reshape({2, 1, 3});
     check_match_eq(result, expected);
 }
 
 TEST_CASE("ParrotTest - ShapePreservationDifferentOps") {
-    auto arr1d = parrot::array({8, 12, 16, 20});
+    auto arr1d = parrot::array({12, 20});
     auto arr2d = parrot::array({2, 3, 4, 5}).reshape({2, 2});
 
     SUBCASE("Division preserves 2D shape") {
@@ -759,7 +757,7 @@ TEST_CASE("ParrotTest - ShapePreservationDifferentOps") {
         CHECK_EQ(shape[0], 2);
         CHECK_EQ(shape[1], 2);
 
-        auto expected = parrot::array({4, 4, 4, 4}).reshape({2, 2});
+        auto expected = parrot::array({6, 4, 5, 4}).reshape({2, 2});
         check_match_eq(result, expected);
     }
 
@@ -814,5 +812,73 @@ TEST_CASE("ParrotTest - ShapePreservationScalarLike") {
         CHECK_EQ(shape[1], 1);
         CHECK_EQ(shape[2], 1);
         CHECK_EQ(result.size(), 1);
+    }
+}
+
+TEST_CASE("ParrotTest - LeadingAxisAgreementValidation") {
+    auto matrix = parrot::range(6).reshape({2, 3});
+    CHECK_THROWS_AS(matrix.add(parrot::range(3)), std::invalid_argument);
+    CHECK_THROWS_AS(parrot::array({1}).add(matrix), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.add(parrot::range(6)), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.add(matrix.reshape({3, 2})), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.add(matrix.reshape({2, 1, 3})),
+                    std::invalid_argument);
+}
+
+TEST_CASE("ParrotTest - LeadingAxisAgreementOrderAndLifetime") {
+    auto matrix = parrot::array({1, 2, 3, 4, 5, 6}).reshape({2, 3});
+    auto prefix = parrot::array({10, 20});
+    check_match_eq(prefix.minus(matrix),
+                   parrot::array({9, 8, 7, 16, 15, 14}).reshape({2, 3}));
+    check_match_eq(matrix.minus(prefix),
+                   parrot::array({-9, -8, -7, -16, -15, -14}).reshape({2, 3}));
+    // Both temporary allocations must remain alive in the returned lazy view.
+    auto result = parrot::array({10, 20}).add(
+      parrot::array({1, 2, 3, 4, 5, 6}).reshape({2, 3}));
+    check_match_eq(result,
+                   parrot::array({11, 12, 13, 24, 25, 26}).reshape({2, 3}));
+    auto custom = prefix.map2(
+      matrix, [] __host__ __device__(int a, int b) { return a - 2 * b; });
+    check_match_eq(custom, parrot::array({8, 6, 4, 12, 10, 8}).reshape({2, 3}));
+    auto scalar = parrot::array({7}).reshape({});
+    check_match_eq(scalar.minus(matrix),
+                   parrot::array({6, 5, 4, 3, 2, 1}).reshape({2, 3}));
+}
+
+TEST_CASE("ParrotTest - LeadingAxisAgreementMasksAndEmptyAxes") {
+    auto selected = parrot::array({10, 0, 20})
+                      .filter([] __host__ __device__(int x) { return x > 0; });
+    auto matrix = parrot::range(6).reshape({2, 3});
+    check_match_eq(selected.add(matrix),
+                   parrot::array({11, 12, 13, 24, 25, 26}).reshape({2, 3}));
+    auto empty  = parrot::array<int>({}).reshape({2, 0, 3});
+    auto result = parrot::array({1, 2}).add(empty);
+    CHECK_EQ(result.shape(), (std::vector<int>{2, 0, 3}));
+    CHECK_EQ(result.size(), 0);
+    CHECK(result.to_host().empty());
+    CHECK_EQ(empty.minus(parrot::scalar(3)).size(), 0);
+    CHECK_THROWS_AS(static_cast<void>(empty.reshape({1})),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(empty.reshape({-1, 0})),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(empty.reshape({2147483647, 2})),
+                    std::invalid_argument);
+    auto leading_empty = parrot::array<int>({}).reshape({0, 3});
+    CHECK_EQ(parrot::array<int>({}).add(leading_empty).shape(),
+             (std::vector<int>{0, 3}));
+}
+
+TEST_CASE("ParrotTest - LeadingAxisAgreementRowSoftmax") {
+    using namespace parrot::literals;
+    auto y      = parrot::array({1, 2, 3, 4, 5, 6}).reshape({2, 3});
+    auto e      = y.minus(y.maxr(2_ic)).exp();
+    auto result = e.div(e.sum(2_ic));
+    static_assert(std::is_same_v<typename decltype(result)::value_type, float>);
+    CHECK_EQ(result.shape(), (std::vector<int>{2, 3}));
+    auto values = result.to_host();
+    for (int row = 0; row < 2; ++row) {
+        CHECK(values[row * 3] == doctest::Approx(0.09003057));
+        CHECK(values[row * 3 + 1] == doctest::Approx(0.24472848));
+        CHECK(values[row * 3 + 2] == doctest::Approx(0.66524096));
     }
 }

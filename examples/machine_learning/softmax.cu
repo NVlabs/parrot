@@ -3,11 +3,10 @@
 using namespace parrot::literals;
 
 auto softmax(auto matrix) {
-    auto cols = matrix.ncols();
-    auto z    = matrix - matrix.maxr(2_ic).replicate(cols);
+    auto z    = matrix - matrix.maxr(2_ic);
     auto num  = z.exp();
     auto den  = num.sum(2_ic);
-    return num / den.replicate(cols);
+    return num / den;
 }
 
 int main() {

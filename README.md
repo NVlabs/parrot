@@ -54,11 +54,10 @@ division.
 using namespace parrot::literals;
 
 auto softmax(auto matrix) {
-    auto cols = matrix.ncols();
-    auto z    = matrix - matrix.maxr(2_ic).replicate(cols);
+    auto z    = matrix - matrix.maxr(2_ic);
     auto num  = z.exp();
     auto den  = num.sum(2_ic);
-    return num / den.replicate(cols);
+    return num / den;
 }
 
 int main() {
@@ -221,3 +220,19 @@ Built on top of [NVIDIA Thrust](https://nvidia.github.io/cccl/thrust/index.html)
 ---
 
 **[📖 Read the Full Documentation →](https://nvlabs.github.io/parrot/)**
+
+### Leading-axis agreement
+
+Pointwise methods, arithmetic operators, and `map2` extend the shorter shape
+across trailing dimensions when its dimensions exactly match a leading prefix
+of the longer shape. For example, a `(2,)` vector agrees with a `(2, 3)` matrix
+and repeats each vector element across its row. A `(3,)` vector does not agree
+with `(2, 3)`. Singleton dimensions are not wildcards; only a rank-zero scalar
+broadcasts to any shape. The result keeps the longer shape, including empty axes.
+
+Agreement uses lazy index views, without allocating repeated arrays. Thus row
+softmax can use `y.minus(y.maxr(2_ic)).exp()` and then `e.div(e.sum(2_ic))`
+directly. Array operands with pending masks compact before alignment; raw
+scalar operations preserve pending masks. Incompatible shapes throw
+`std::invalid_argument`. Earlier equal-element-count alignment now requires an
+explicit reshape when the shapes do not satisfy the prefix rule.
