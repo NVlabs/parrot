@@ -397,8 +397,7 @@ TEST_CASE("ParrotTest - CompositeStorage_ReductionDivision") {
     auto max_result = x.maxr<2>();            // Materialized: [3, 6]
     auto division = sum_result / max_result;  // Should work without D->H error
 
-    auto expected = parrot::array(
-      {2, 2});  // [6/3, 15/6] = [2, 2.5] -> [2, 2] (int)
+    auto expected = parrot::array({2.0F, 2.5F});
     CHECK(check_match(division, expected));
 }
 
@@ -498,9 +497,9 @@ TEST_CASE("ParrotTest - CompositeStorage_KeepDropPattern") {
     auto host_result = result.to_host();
     CHECK_EQ(host_result.size(), 3);
 
-    // [3, 4, 5] / [1, 3, 5] = [3, 1, 1] (integer division truncates)
+    // Integer inputs now produce floating-point quotients.
     CHECK_EQ(host_result[0], 3);
-    CHECK_EQ(host_result[1], 1);  // 4/3 truncates to 1
+    CHECK(host_result[1] == doctest::Approx(4.0F / 3.0F));
     CHECK_EQ(host_result[2], 1);
 }
 
@@ -516,12 +515,12 @@ TEST_CASE("ParrotTest - CompositeStorage_KeepAppendPattern") {
     auto host_result = result.to_host();
     CHECK_EQ(host_result.size(), 5);
 
-    // [1, 2, 3, 4, 5] / [1, 3, 5, 10, 10] = [1, 0, 0, 0, 0] (integer division)
-    CHECK_EQ(host_result[0], 1);  // 1/1 = 1
-    CHECK_EQ(host_result[1], 0);  // 2/3 = 0
-    CHECK_EQ(host_result[2], 0);  // 3/5 = 0
-    CHECK_EQ(host_result[3], 0);  // 4/10 = 0
-    CHECK_EQ(host_result[4], 0);  // 5/10 = 0
+    // [1, 2, 3, 4, 5] / [1, 3, 5, 10, 10]
+    CHECK_EQ(host_result[0], 1);
+    CHECK(host_result[1] == doctest::Approx(2.0F / 3.0F));
+    CHECK(host_result[2] == doctest::Approx(3.0F / 5.0F));
+    CHECK(host_result[3] == doctest::Approx(0.4F));
+    CHECK(host_result[4] == doctest::Approx(0.5F));
 }
 
 TEST_CASE("ParrotTest - CompositeStorage_MultipleChaining") {
@@ -531,12 +530,12 @@ TEST_CASE("ParrotTest - CompositeStorage_MultipleChaining") {
     // Chain multiple operations that create composite storage requirements
     auto sums    = arr.sum<2>();     // Materialized: [6, 15]
     auto maxs    = arr.maxr<2>();    // Materialized: [3, 6]
-    auto ratio1  = sums / maxs;      // Composite: [2, 2] (int division)
-    auto doubled = ratio1.times(2);  // Lazy: [4, 4]
-    auto ratio2  = doubled / sums;   // Composite: [4/6, 4/15] = [0, 0] (int)
+    auto ratio1  = sums / maxs;      // Composite: [2, 2.5]
+    auto doubled = ratio1.times(2);  // Lazy: [4, 5]
+    auto ratio2  = doubled / sums;   // Composite: [4/6, 5/15]
 
     CHECK_EQ(ratio2.size(), 2);
     auto host_result = ratio2.to_host();
-    CHECK_EQ(host_result[0], 0);  // 4/6 = 0 (integer division)
-    CHECK_EQ(host_result[1], 0);  // 4/15 = 0 (integer division)
+    CHECK(host_result[0] == doctest::Approx(4.0F / 6.0F));
+    CHECK(host_result[1] == doctest::Approx(5.0F / 15.0F));
 }
