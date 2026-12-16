@@ -1752,7 +1752,7 @@ class TestOuter:
 
 
 class TestSoftmax:
-    """Tests for softmax computation using replicate and astype."""
+    """Tests for softmax computation with native leading-axis agreement."""
 
     def test_softmax_simple(self):
         """Test softmax on a simple 2x3 matrix."""
@@ -1761,13 +1761,11 @@ class TestSoftmax:
         # [[0, 1, 2],
         #  [3, 4, 5]]
 
-        cols = matrix.ncols()
-
         # Numerically stable softmax: subtract max per row
-        z = matrix - matrix.max(axis=2).replicate(cols)
+        z = matrix - matrix.max(axis=2)
         num = z.exp()
         den = num.sum(axis=2)
-        result = num / den.replicate(cols)
+        result = num / den
 
         # Verify: each row should sum to 1.0
         row_sums = result.sum(axis=2)
@@ -1779,13 +1777,11 @@ class TestSoftmax:
         # Create a 100x100 matrix
         matrix = parrot.range(10000, dtype=np.float32).reshape((100, 100))
 
-        cols = matrix.ncols()
-
         # Calculate the row-wise softmax
-        z = matrix - matrix.max(axis=2).replicate(cols)
+        z = matrix - matrix.max(axis=2)
         num = z.exp()
         den = num.sum(axis=2)
-        result = num / den.replicate(cols)
+        result = num / den
 
         # Verify: each row should sum to 1.0
         row_sums = result.sum(axis=2)

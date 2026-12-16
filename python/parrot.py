@@ -590,8 +590,10 @@ class ParrotArray:
         """Compose a raw-scalar map or an array zip-map.
 
         Raw scalars retain pending masks. Array operands compact selections
-        before logical alignment; rank-zero scalars broadcast without copying.
-        A length-one vector is not a rank-zero scalar.
+        before logical alignment. The shorter shape must exactly match a
+        leading prefix of the longer shape; its values repeat lazily over the
+        trailing axes. Rank-zero scalars broadcast to any shape. A length-one
+        vector is not a rank-zero scalar, and singleton axes are not wildcards.
         """
         if isinstance(other, (int, float, np.number)):
             binder = _OP_TO_SCALAR_BIND.get(op)
@@ -604,23 +606,36 @@ class ParrotArray:
             return self._apply_mask_if_needed().map2(other, op)
         if other.has_mask:
             return self.map2(other._apply_mask_if_needed(), op)
-        left_scalar, right_scalar = self.rank() == 0, other.rank() == 0
-        if not left_scalar and not right_scalar and self.length != other.length:
-            raise ValueError(f"Shape mismatch: {self.length} vs {other.length}")
-        length = other.length if left_scalar else self.length
-        a = self._get_composed_iterator()
-        b = other._get_composed_iterator()
-        if left_scalar:
-            a = iterators.PermutationIterator(a, iterators.ConstantIterator(np.int64(0)))
-        if right_scalar:
-            b = iterators.PermutationIterator(b, iterators.ConstantIterator(np.int64(0)))
+        left_shape, right_shape = self.shape, other.shape
+        shape = max((left_shape, right_shape), key=len)
+        for source_shape in (left_shape, right_shape):
+            if source_shape != shape[:len(source_shape)]:
+                raise ValueError(f"Shape mismatch: {left_shape} vs {right_shape}; "
+                                 "expected matching leading dimensions")
+        length = math.prod(shape)
+
+        def broadcast(value, source_shape):
+            source = value._get_composed_iterator()
+            if len(source_shape) == len(shape):
+                return source
+            stride = max(1, math.prod(shape[len(source_shape):]))
+
+            def index(i):
+                return i // stride
+
+            indices = iterators.TransformIterator(
+                iterators.CountingIterator(np.int64(0)), index)
+            return iterators.PermutationIterator(source, indices)
+
+        a = broadcast(self, left_shape)
+        b = broadcast(other, right_shape)
         zip_op = _OP_TO_ZIP.get(op)
         if zip_op is None:
             zip_op = _binary_to_tuple_op(op)
         result = ParrotArray(iterator=iterators.ZipIterator(a, b),
                              dtype=np.result_type(self.dtype, other.dtype).type,
                              length=length)
-        result._shape = other._shape if self.rank() < other.rank() else self._shape
+        result._shape = shape
         return result.map(zip_op)
 
     def neg(self):
