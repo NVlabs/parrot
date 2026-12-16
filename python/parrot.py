@@ -2,6 +2,7 @@ import ast
 import builtins
 import functools
 import inspect
+import math
 import operator
 import random
 import textwrap
@@ -29,6 +30,11 @@ except ImportError as e:
 
 # Mapping from binary ops to their tuple versions will be populated after ops are defined
 _OP_TO_ZIP = {}
+
+
+def _floating_dtype(*dtypes):
+    """Integer math promotes to float32; explicit float64 remains float64."""
+    return np.float64 if any(np.dtype(dtype) == np.dtype(np.float64) for dtype in dtypes) else np.float32
 
 
 def from_cupy(arr):
@@ -524,7 +530,7 @@ class ParrotArray:
     def __truediv__(self, other):
         if not isinstance(other, (int, float, np.number, ParrotArray)):
             return NotImplemented
-        return self.map2(other, div_op)
+        return self.div(other)
 
     def __eq__(self, other):
         if not isinstance(other, (int, float, np.number, ParrotArray)):
@@ -657,41 +663,45 @@ class ParrotArray:
 
         return self.map(odd_op)
 
+    def _floating_map(self, operation):
+        dtype = _floating_dtype(self.dtype)
+
+        def floating_op(x):
+            return dtype(operation(dtype(x)))
+
+        floating_op.__annotations__ = {"return": dtype}
+        result = self.map(floating_op)
+        result.dtype = dtype
+        return result
+
     def sqrt(self):
-        """Take square root of each element."""
-
-        def sqrt_op(x):
-            return x**0.5
-
-        return self.map(sqrt_op)
+        """Square root, promoting integer inputs to float32 lazily."""
+        return self._floating_map(math.sqrt)
 
     def exp(self):
-        """Take exponential (e^x) of each element."""
-        import math
-
-        _exp = math.exp
-
-        def exp_op(x):
-            return _exp(x)
-
-        exp_op.__annotations__ = {"x": self.dtype, "return": self.dtype}
-        return self.map(exp_op)
+        """Exponential, promoting integer inputs to float32 lazily."""
+        return self._floating_map(math.exp)
 
     def log(self):
-        """Take natural logarithm of each element."""
-        import math
-
-        _log = math.log
-
-        def log_op(x):
-            return _log(x)
-
-        log_op.__annotations__ = {"x": self.dtype, "return": self.dtype}
-        return self.map(log_op)
+        """Natural logarithm, promoting integer inputs to float32 lazily."""
+        return self._floating_map(math.log)
 
     def div(self, arg):
-        """Divide each element by a scalar or another array."""
-        return self.map2(arg, div_op)
+        """True division with float32 promotion; float64 operands stay float64.
+
+        Use idiv() for integer division. Raw-scalar division retains
+        pending masks, and conversion is fused into the division transform.
+        """
+        other_dtype = arg.dtype if isinstance(arg, ParrotArray) else np.asarray(arg).dtype
+        dtype = _floating_dtype(self.dtype, other_dtype)
+
+        def divide(a, b):
+            return dtype(a) / dtype(b)
+
+        divide.__annotations__ = {"return": dtype}
+        result = self.map2(arg, divide)
+        result.dtype = dtype
+        return result
 
     def idiv(self, arg):
         """Integer-divide each element by a scalar or another array."""
@@ -780,6 +790,8 @@ class ParrotArray:
         """Perform reduction operation using cuda.compute.reduce_into or reduce_by_key.
 
         For masked arrays, the mask is applied first before reduction.
+        Single-precision reductions retain np.float32 so subsequent operations
+        do not mistake their result for an explicitly double-precision scalar.
         """
         # Apply mask if present before reducing
         if self.has_mask:
@@ -789,7 +801,8 @@ class ParrotArray:
 
         if axis == 0:
             if self.length == 0:
-                return np.asarray(init_value, dtype=self.dtype).item()
+                initial = np.asarray(init_value, dtype=self.dtype)
+                return initial[()] if self.dtype == np.float32 else initial.item()
             final_iterator = self._get_composed_iterator()
 
             # Set up reduction
@@ -799,7 +812,8 @@ class ParrotArray:
             # Instantiate reduction
             algorithms.reduce_into(d_in=final_iterator, d_out=d_output, num_items=self.length, op=op, h_init=h_init)
 
-            return d_output[0].get().item()
+            result = d_output[0].get()
+            return result[()] if self.dtype == np.float32 else result.item()
 
         if axis == 1 or axis == 2:
             if self.shape is None or len(self.shape) != 2:
