@@ -35,6 +35,10 @@ print(result)  # 4
 - **Transform Composition**: Multiple transforms are efficiently composed into single operations
 - **Algorithmic Primitives**: Solve complex problems with elegant chains of operations
 
+`array.match(other)` returns the Python integer `1` when the arrays match and
+`0` otherwise, including empty and masked inputs. It remains usable in `if`
+and `assert` expressions and prints numeric truth values like `eq()` and `neq()`.
+
 ## Fusion and array representations
 
 An array is a **materialized array**, **lazy array expression**, or **masked

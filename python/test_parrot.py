@@ -578,6 +578,34 @@ class TestKeep:
 class TestMatch:
     """Tests for the match() function."""
 
+    @pytest.mark.parametrize("left,right,expected", [
+        ([1, 2, 3], [1, 2, 3], 1),
+        ([1, 2, 3], [1, 2, 4], 0),
+        ([1, 2, 3], [1, 2], 0),
+        ([], [], 1),
+        ([], [1], 0),
+    ])
+    def test_match_returns_integer_truth_values(self, left, right, expected):
+        result = parrot.array(left).match(parrot.array(right))
+        assert type(result) is int
+        assert result == expected
+        assert str(result) == str(expected)
+
+    def test_match_masks_and_arithmetic_keep_integer_results(self):
+        values = parrot.array([1, 2, 3])
+        selected = values.keep(parrot.array([1, 0, 1]))
+        expected = parrot.array([1, 3])
+        empty = parrot.array([], dtype=np.int32)
+        for left, right, answer in [
+            (selected, expected, 1), (expected, selected, 1),
+            (selected, selected, 1), (selected, values, 0),
+            (values.keep(parrot.array([0, 0, 0])), empty, 1),
+        ]:
+            result = left.match(right)
+            assert type(result) is int
+            assert result == answer
+        assert values.match(values) + values.match(empty) == 1
+
     def test_match_identical(self):
         """Test match with identical arrays."""
         arr1 = parrot.array([1, 2, 3, 4])
