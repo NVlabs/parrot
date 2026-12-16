@@ -23,6 +23,62 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "test_common.hpp"
 
+TEST_CASE("Floating math promotes integers and retains explicit precision") {
+    auto input       = parrot::array({1, 2, 3});
+    auto exponential = input.exp();
+    auto logarithm   = input.log();
+    auto root        = input.sqrt();
+    static_assert(
+      std::is_same_v<typename decltype(exponential)::value_type, float>);
+    static_assert(
+      std::is_same_v<typename decltype(logarithm)::value_type, float>);
+    static_assert(std::is_same_v<typename decltype(root)::value_type, float>);
+    CHECK(exponential.to_host()[1] == doctest::Approx(std::exp(2.0F)));
+    CHECK(logarithm.to_host()[1] == doctest::Approx(std::log(2.0F)));
+    CHECK(root.to_host()[1] == doctest::Approx(std::sqrt(2.0F)));
+    auto single = input.as<float>().exp();
+    auto wide   = input.as<double>().exp().log().sqrt();
+    static_assert(std::is_same_v<typename decltype(single)::value_type, float>);
+    static_assert(std::is_same_v<typename decltype(wide)::value_type, double>);
+    CHECK(wide.to_host()[1] == doctest::Approx(std::sqrt(2.0)));
+    auto lazy = parrot::range(3).add(1).exp();
+    CHECK(lazy.to_host()[1] == doctest::Approx(std::exp(3.0F)));
+}
+
+TEST_CASE(
+  "True division promotes scalar and array operands without truncation") {
+    auto input  = parrot::array({1, 2, 3});
+    auto scalar = input.div(2);
+    auto zipped = input.div(parrot::array({2, 2, 2}));
+    auto wide   = input.div(0.5);
+    static_assert(std::is_same_v<typename decltype(scalar)::value_type, float>);
+    static_assert(std::is_same_v<typename decltype(zipped)::value_type, float>);
+    static_assert(std::is_same_v<typename decltype(wide)::value_type, double>);
+    CHECK(scalar.to_host() == std::vector<float>{0.5F, 1.0F, 1.5F});
+    CHECK(zipped.to_host() == scalar.to_host());
+    CHECK(wide.to_host() == std::vector<double>{2.0, 4.0, 6.0});
+    CHECK((input / 2).to_host() == scalar.to_host());
+    CHECK(input.idiv(2).to_host() == std::vector<int>{0, 1, 1});
+}
+
+TEST_CASE(
+  "Floating promotion keeps masked maps lazy and supports stable softmax") {
+    auto input    = parrot::array({99, 1, 2, 3});
+    auto selected = input.keep(parrot::array({0, 1, 1, 1})).exp().div(2);
+    static_assert(
+      std::is_same_v<typename decltype(selected)::value_type, float>);
+    CHECK(selected.storage() == input.storage());
+    CHECK(selected.apply().to_host() == selected.to_host());
+    CHECK(selected.to_host()[1] == doctest::Approx(std::exp(2.0F) / 2.0F));
+    auto values    = parrot::array({1, 2, 3});
+    auto exponents = values.minus(values.maxr()).exp();
+    auto softmax   = exponents.div(exponents.sum());
+    static_assert(
+      std::is_same_v<typename decltype(softmax)::value_type, float>);
+    CHECK(softmax.sum().value() == doctest::Approx(1.0F));
+    CHECK(softmax.to_host()[2] == doctest::Approx(0.66524096F));
+}
+
 TEST_CASE("Scalar maps retain pending selections without eager work") {
     test_detail::evaluation_counters counters;
     auto values = parrot::array({0, 2, 0, 4});
