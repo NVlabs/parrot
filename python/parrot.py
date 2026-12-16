@@ -1313,7 +1313,7 @@ class ParrotArray:
         result.length = len(d_result)
         return result
 
-    def match(self, other):
+    def match(self, other) -> int:
         """Check if this array matches another element-by-element.
 
         For masked arrays, the mask is applied first (materializing the filter).
@@ -1322,7 +1322,7 @@ class ParrotArray:
             other: Another ParrotArray to compare with
 
         Returns:
-            True if all elements are equal, False otherwise
+            Integer 1 if all elements are equal, 0 otherwise.
         """
 
         if self.has_mask:
@@ -1334,9 +1334,9 @@ class ParrotArray:
         d_other = other.collect()
 
         if len(d_self) != len(d_other):
-            return False
+            return 0
 
-        return bool(cp.all(d_self == d_other))
+        return int(cp.all(d_self == d_other))
 
     def keep(self, mask):
         """Retain a pending mask, aligning an existing selection first."""
