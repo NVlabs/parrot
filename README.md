@@ -82,6 +82,14 @@ The same inputs and seed give the same sequence on the host and GPU and in the
 experimental Python implementation. Filtered inputs are compacted before indices
 are assigned.
 
+### Experimental Python floating-point math
+
+The Python bindings promote integer inputs to `np.float32` inside `exp()`,
+`log()`, `sqrt()`, and `div()`. Explicit `np.float64` operands retain double
+precision. Single-precision reductions return `np.float32` scalars so chains
+such as `e = values.minus(values.maxr()).exp(); e.div(e.sum())` remain f32
+without caller-side casts. Use `idiv()` for integer division.
+
 ## 🏗️ Building
 
 ### Prerequisites
