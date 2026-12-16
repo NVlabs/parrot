@@ -2522,24 +2522,25 @@ class fusion_array {
     /**
      * @brief Check if arrays match element by element (eager operation)
      * @param other The array to compare with
-     * @return True if arrays match exactly, false otherwise
+     * @return Integer 1 if arrays match exactly, 0 otherwise
      */
     template <typename OtherIterator,
               typename OtherMaskIterator,
               typename OtherProperties>
     auto match(
       const fusion_array<OtherIterator, OtherMaskIterator, OtherProperties>
-        &other) const -> bool {
+        &other) const -> int {
         if constexpr (has_mask) {
             return apply().match(other);
         } else if constexpr (!std::is_same_v<OtherMaskIterator, no_mask_t>) {
             return match(other.apply());
         } else {
             // Check if sizes match
-            if (size() != other.size()) { return false; }
+            if (size() != other.size()) { return 0; }
 
             // Compare elements
-            return thrust::equal(_begin, _end, other.begin());
+            return int(
+              thrust::equal(thrust::device, _begin, _end, other.begin()));
         }
     }
 
