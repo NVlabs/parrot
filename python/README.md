@@ -313,3 +313,25 @@ result = nums.rev().maxs().differ().prepend(1).rev().where()
 - CuPy
 - CUDA toolkit with `cuda.compute` support (cuda-cccl)
 - NVIDIA GPU with CUDA support
+
+## Leading-axis agreement
+
+Pointwise methods, operators, and `map2` require the shorter shape to exactly
+match a leading prefix of the longer shape. A `(2,)` vector extends across rows
+of a `(2, 3)` matrix. Shapes `(3,)`, `(1,)`, and `(6,)` do not agree with `(2, 3)`.
+Singleton axes are not wildcards. Rank-zero scalars extend to any shape.
+Incompatible shapes raise `ValueError`, including equal-size arrays whose
+shapes do not match the prefix rule; reshape explicitly for flat alignment.
+
+Extension is a lazy index view: no repeated arrays are allocated. Masks compact
+before two arrays agree; raw scalar operations preserve pending masks. This
+makes row softmax readable without explicit replication or reshaping:
+
+```python
+def softmax(y):
+    e = y.minus(y.maxr(axis=2)).exp()
+    return e.div(e.sum(axis=2))
+```
+
+Nested transform/permutation iterators preserve their actual intermediate
+value types. No temporary mutation of cuda.compute type descriptors is needed.
