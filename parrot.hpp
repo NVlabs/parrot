@@ -476,14 +476,18 @@ struct mul {
     }
 };
 
+template <typename T>
+using floating_type_t = std::conditional_t<std::is_integral_v<T>, float, T>;
+
 /**
- * @brief Function object for division
+ * @brief Floating division; integer operands promote to float.
  */
 struct div {
     template <typename T1, typename T2>
     __host__ __device__ auto operator()(const T1 &a, const T2 &b) const
-      -> decltype(a / b) {
-        return a / b;
+      -> floating_type_t<std::common_type_t<T1, T2>> {
+        using result_type = floating_type_t<std::common_type_t<T1, T2>>;
+        return static_cast<result_type>(a) / static_cast<result_type>(b);
     }
 };
 
@@ -573,24 +577,27 @@ struct sign_functor {
 // Square root functor
 template <typename T>
 struct sqrt_functor {
-    __host__ __device__ auto operator()(const T &x) const -> T {
-        return std::sqrt(x);
+    __host__ __device__ auto operator()(const T &x) const
+      -> floating_type_t<T> {
+        return std::sqrt(static_cast<floating_type_t<T>>(x));
     }
 };
 
 // Logarithm functor
 template <typename T>
 struct log_functor {
-    __host__ __device__ auto operator()(const T &x) const -> T {
-        return std::log(x);
+    __host__ __device__ auto operator()(const T &x) const
+      -> floating_type_t<T> {
+        return std::log(static_cast<floating_type_t<T>>(x));
     }
 };
 
 // Exponential functor
 template <typename T>
 struct exp_functor {
-    __host__ __device__ auto operator()(const T &x) const -> T {
-        return std::exp(x);
+    __host__ __device__ auto operator()(const T &x) const
+      -> floating_type_t<T> {
+        return std::exp(static_cast<floating_type_t<T>>(x));
     }
 };
 
@@ -1448,12 +1455,18 @@ class fusion_array {
      * @param arg The scalar value to divide by or the other fusion_array for
      * element-wise division.
      * @return A new fusion_array with the division operation applied.
+     * Integer operands produce float; double operands retain double precision.
+     * Use idiv() for truncating division.
      * @throws std::invalid_argument if `arg` is a fusion_array and shapes are
      * incompatible for element-wise operations.
      */
     template <typename T>
     auto div(const T &arg) const {
-        return map2(arg, parrot::div{});
+        if constexpr (is_fusion_array_v<T>) {
+            return map2(arg, parrot::div{});
+        } else {
+            return map(make_unary_functor<T, parrot::div>(arg));
+        }
     }
 
     /**
@@ -1641,13 +1654,13 @@ class fusion_array {
     }
 
     /**
-     * @brief Calculate natural logarithm of each element
+     * @brief Calculate natural logarithm; integer inputs promote to float.
      * @return A new fusion_array with logarithm values
      */
     [[nodiscard]] auto log() const { return map(log_functor<value_type>()); }
 
     /**
-     * @brief Calculate exponential of each element
+     * @brief Calculate exponential; integer inputs promote to float.
      * @return A new fusion_array with exponential values
      */
     [[nodiscard]] auto exp() const { return map(exp_functor<value_type>()); }
@@ -1724,7 +1737,7 @@ class fusion_array {
     }
 
     /**
-     * @brief Calculate square root of each element
+     * @brief Calculate square root; integer inputs promote to float.
      * @return A new fusion_array with square root values
      */
     [[nodiscard]] auto sqrt() const { return map(sqrt_functor<value_type>()); }

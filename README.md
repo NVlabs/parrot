@@ -43,6 +43,11 @@ int main() {
 
 ### Advanced Example: Row-wise Softmax
 
+`exp()`, `log()`, `sqrt()`, and `div()` promote integer inputs to `float`
+inside the lazy operation. Existing `float` inputs stay single precision,
+and `double` operands retain double precision. Use `idiv()` for truncating
+division.
+
 ```cpp
 #include "parrot.hpp"
 
@@ -57,7 +62,7 @@ auto softmax(auto matrix) {
 }
 
 int main() {
-    auto matrix = parrot::range(6).as<float>().reshape({2, 3});
+    auto matrix = parrot::range(6).reshape({2, 3});
     softmax(matrix).print();
 }
 ```
