@@ -134,11 +134,10 @@ TEST_CASE("Print - MaskedArrays") {
 TEST_CASE("Print - SoftmaxRetainsShapeAndChainableResult") {
     using parrot::literals::operator""_ic;
     auto softmax = [](const auto &matrix) -> auto {
-        auto cols        = matrix.ncols();
-        auto z           = matrix - matrix.maxr(2_ic).replicate(cols);
+        auto z           = matrix - matrix.maxr(2_ic);
         auto numerator   = z.exp();
         auto denominator = numerator.sum(2_ic);
-        return numerator / denominator.replicate(cols);
+        return numerator / denominator;
     };
     auto matrix = parrot::range(6).reshape({2, 3});
     std::stringstream output;

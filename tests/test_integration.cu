@@ -403,11 +403,11 @@ TEST_CASE("ParrotTest - CompositeStorage_ReductionDivision") {
 
 auto softmax(auto matrix) {
     using namespace parrot::literals;
-    auto cols = matrix.ncols();
-    auto z    = matrix - matrix.maxr(2_ic).replicate(cols);
-    auto num  = z.exp();
-    auto den  = num.sum(2_ic);
-    return num / den.replicate(cols);
+
+    auto z   = matrix - matrix.maxr(2_ic);
+    auto num = z.exp();
+    auto den = num.sum(2_ic);
+    return num / den;
 }
 
 TEST_CASE("ParrotTest - CompositeStorage_SoftmaxPattern") {
@@ -447,9 +447,8 @@ TEST_CASE("ParrotTest - CompositeStorage_SoftmaxPattern") {
 TEST_CASE("ParrotTest - CompositeStorage_CyclePattern") {
     // Test: materialized / cycle(materialized) (from sum2_cycle.cu)
     auto m          = parrot::array({1., 2., 3., 4., 5., 6.}).reshape({2, 3});
-    auto cols       = m.size();
     auto sum_result = m.sum<2>();                // Materialized: [6, 15]
-    auto cycled     = sum_result.cycle({cols});  // lazy(materialized)
+    auto cycled     = sum_result.cycle({2, 3});  // lazy(materialized)
     auto result     = m / cycled;                // lazy / lazy(materialized)
 
     CHECK_EQ(result.size(), 6);
@@ -470,8 +469,8 @@ TEST_CASE("ParrotTest - CompositeStorage_AppendPattern") {
     // Test: materialized / materialized.append() (from sum_append.cu)
     auto m          = parrot::array({1., 2., 3., 4., 5., 6.}).reshape({2, 3});
     auto sum_result = m.sum<2>();  // Materialized: [6, 15]
-    auto appended   = sum_result.append(1).append(1).append(1).append(
-      1);                      // materialized
+    auto appended = sum_result.append(1).append(1).append(1).append(1).reshape(
+      {2, 3});                   // materialized, explicitly aligned
     auto result = m / appended;  // lazy / materialized
 
     CHECK_EQ(result.size(), 6);

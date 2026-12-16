@@ -22,16 +22,17 @@ Quick Start
 
    #include "parrot.hpp"
    
+   using namespace parrot::literals;
+
    int main() {
        // Create a matrix
        auto matrix = parrot::range(10000).as<float>().reshape({100, 100});
 
        // Calculate the row-wise softmax of a matrix
-       auto cols = matrix.ncols();
-       auto z    = matrix - matrix.maxr<2>().replicate(cols);
+       auto z    = matrix - matrix.maxr(2_ic);
        auto num  = z.exp();
-       auto den  = num.sum<2>();
-       (num / den.replicate(cols)).print();
+       auto den  = num.sum(2_ic);
+       (num / den).print();
        
        return 0;
    }

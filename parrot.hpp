@@ -1281,7 +1281,14 @@ class fusion_array {
         return _shape[1];
     }
 
-    // Map operation with another fusion_array
+    /**
+     * @brief Zip-map arrays with leading-axis agreement
+     * @details The shorter shape must exactly match a leading prefix of the
+     * longer shape. Lazy index views extend it over the trailing axes without
+     * allocating repeated values. Rank-zero scalars extend to any shape;
+     * singleton dimensions are not wildcards. Pending masks compact first.
+     * @throws std::invalid_argument if the leading dimensions do not agree
+     */
     template <typename ResultProperties = void,
               typename OtherIterator,
               typename OtherMaskIterator,
@@ -1296,27 +1303,36 @@ class fusion_array {
         } else if constexpr (!std::is_same_v<OtherMaskIterator, no_mask_t>) {
             return map2<ResultProperties>(value.apply(), binary_op);
         } else {
-            if (size() != value.size() and rank() != 0 and value.rank() != 0) {
+            // Leading-axis agreement: the shorter shape must be an exact
+            // prefix of the longer shape. Singleton axes are not wildcards.
+            auto const other_shape = value.shape();
+            auto const &shorter = rank() < value.rank() ? _shape : other_shape;
+            auto const &longer  = rank() < value.rank() ? other_shape : _shape;
+            if (!std::equal(shorter.begin(), shorter.end(), longer.begin())) {
                 throw std::invalid_argument(
-                  "Incompatible shapes for element-wise operations: " +
-                  std::to_string(size()) + " " + std::to_string(value.size()));
+                  "Incompatible shapes for element-wise operations: "
+                  "expected matching leading dimensions");
             }
-
-            // A rank-0 operand broadcasts to the other operand's size, which
-            // may be 0, so the zip never reads past the end of either range
-            auto const n = rank() == 0 ? value.size() : size();
-            // Prioritize higher-dimensional arrays to preserve shape
-            // information. If ranks are equal, prefer the larger array by size
-            auto const result_shape = (rank() < value.rank()) ||
-                                          (rank() == value.rank() &&
-                                           size() < value.size())
-                                        ? value.shape()
-                                        : _shape;
-
+            auto const result_shape = longer;
+            auto const n      = rank() < value.rank() ? value.size() : size();
+            auto const stride = [&](int source_rank) {
+                // Empty results never dereference an iterator. Keep a nonzero
+                // divisor even when a trailing dimension is zero.
+                return n == 0 ? 1
+                              : std::accumulate(longer.begin() + source_rank,
+                                                longer.end(),
+                                                1,
+                                                std::multiplies<int>{});
+            };
+            // Lazy index views repeat each prefix element over the remaining
+            // trailing axes, including rank-zero device scalars.
+            auto left      = thrustx::make_replicate_iterator(_begin,
+                                                         stride(rank()));
+            auto right     = thrustx::make_replicate_iterator(value.begin(),
+                                                          stride(value.rank()));
             auto zip_begin = thrust::make_zip_iterator(
-              thrust::make_tuple(_begin, value.begin()));
-            auto zip_end = thrust::make_zip_iterator(
-              thrust::make_tuple(_begin + n, value.begin() + n));
+              thrust::make_tuple(left, right));
+            auto zip_end = zip_begin + n;
 
             // Create an adapter that converts from tuple-based to two-argument
             // calling convention
@@ -3040,23 +3056,35 @@ class fusion_array {
      * @details The total size of the new shape must be less than or equal to
      * the current array size. Some data may be truncated if the new size is
      * smaller. For cycling data to fill larger shapes, use cycle() instead.
-     * @throws std::invalid_argument if total_size > size() or either size is 0
+     * Empty shapes with zero dimensions are valid; a nonempty result still
+     * requires enough source elements.
+     * @throws std::invalid_argument for negative dimensions, overflow, or
+     * total_size > size()
      * @see cycle
      */
     [[nodiscard]] auto reshape(std::initializer_list<int> new_shape) const {
         if constexpr (has_mask) {
             return apply().reshape(new_shape);
         } else {
-            int total_size = std::accumulate(
-              new_shape.begin(), new_shape.end(), 1, std::multiplies<int>());
-
-            int current_size = size();
-
-            // Throw exception if either size is 0
-            if (current_size == 0 || total_size == 0) {
+            if (std::any_of(new_shape.begin(), new_shape.end(), [](int extent) {
+                    return extent < 0;
+                })) {
                 throw std::invalid_argument(
-                  "reshape: current_size and total_size must be > 0");
+                  "reshape: dimensions must be nonnegative");
             }
+            int total_size = 1;
+            if (std::find(new_shape.begin(), new_shape.end(), 0) !=
+                new_shape.end()) {
+                total_size = 0;
+            } else {
+                for (int extent : new_shape) {
+                    if (total_size > std::numeric_limits<int>::max() / extent)
+                        throw std::invalid_argument(
+                          "reshape: shape size overflows int");
+                    total_size *= extent;
+                }
+            }
+            int current_size = size();
 
             if (total_size > current_size) {
                 throw std::invalid_argument(
